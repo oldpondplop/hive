@@ -1,0 +1,10 @@
+tracks/
+covers/
+cookies.txt
+tracks.db
+tracks.db-shm
+tracks.db-wal
+__pycache__/
+*.pyc
+.venv/
+main.py
