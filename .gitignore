@@ -8,3 +8,6 @@ __pycache__/
 *.pyc
 .venv/
 main.py
+.env
+*.pem
+*.key
