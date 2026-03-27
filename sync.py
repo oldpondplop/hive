@@ -21,9 +21,9 @@ DB_PATH = HERE / "tracks.db"
 
 _src = os.environ.get("SOURCE_IP")
 YT_DLP = [
-    "yt-dlp",
+    "/usr/bin/yt-dlp",
     *(["--source-address", _src] if _src else []),
-    *(["--cookies", str(COOKIES)] if COOKIES.exists() else []),
+    "--cookies-from-browser", "firefox",
 ]
 
 
@@ -135,6 +135,29 @@ async def list_tracks():
     return db_list()
 
 
+@app.get("/api/suggest")
+async def suggest(q: str = ""):
+    """Proxy YouTube search suggestions to avoid CORS."""
+    q = q.strip()
+    if len(q) < 2:
+        return []
+    import urllib.request, urllib.parse
+    url = "https://suggestqueries-clients6.youtube.com/complete/search?" + urllib.parse.urlencode(
+        {"client": "youtube", "q": q, "ds": "yt", "hl": "en"}
+    )
+    try:
+        req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
+        with urllib.request.urlopen(req, timeout=3) as r:
+            # Response is JSONP: window.google.ac.h([...])
+            raw = r.read().decode("utf-8", errors="replace")
+            start = raw.index("(") + 1
+            end = raw.rindex(")")
+            data = json.loads(raw[start:end])
+            return [s[0] for s in data[1]][:8]
+    except Exception:
+        return []
+
+
 @app.post("/upload")
 async def upload(file: UploadFile = File(...)):
     name = Path(file.filename or "track.mp3").name
@@ -180,26 +203,31 @@ async def grab(request: Request):
                 source = "spotify"
             else:
                 search = q if is_url else f"ytsearch:{q}"
-                proc = await asyncio.create_subprocess_exec(
+                cmd = [
                     *YT_DLP,
-                    "--extract-audio", "--audio-format", "opus", "--audio-quality", "0",
-                    "--remux-video", "webm",
+                    "--no-warnings",
+                    "-x", "--audio-format", "opus",
                     "-o", str(TRACKS / "%(title)s.%(ext)s"),
                     "--write-thumbnail", "--convert-thumbnails", "jpg",
                     "-o", f"thumbnail:{COVERS}/%(title)s.%(ext)s",
                     "--no-playlist", "--print", "after_move:filename",
                     search,
-                    stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.STDOUT,
+                ]
+                print(f"[grab] {' '.join(cmd)}", flush=True)
+                proc = await asyncio.create_subprocess_exec(
+                    *cmd,
+                    stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE,
                 )
-                stdout, _ = await proc.communicate()
+                stdout, stderr = await proc.communicate()
                 output = stdout.decode(errors="replace").strip()
                 if proc.returncode != 0:
-                    raise RuntimeError(output[:300])
+                    err = stderr.decode(errors="replace").strip() or output
+                    raise RuntimeError(err[:300])
                 name = Path(output.strip().split("\n")[-1]).name
                 source = "youtube"
                 # Move cues to front for instant seek
                 fpath = TRACKS / name
-                tmp = fpath.with_suffix(".tmp.webm")
+                tmp = fpath.with_suffix(".tmp" + fpath.suffix)
                 opt = await asyncio.create_subprocess_exec(
                     "ffmpeg", "-y", "-i", str(fpath), "-c", "copy",
                     "-reserve_index_space", "50k", str(tmp),
@@ -213,6 +241,7 @@ async def grab(request: Request):
             await broadcast({"type": "tracks_changed"})
             await broadcast({"type": "grab_status", "status": "done", "name": name})
         except Exception as e:
+            import traceback; traceback.print_exc()
             await broadcast({"type": "grab_status", "status": f"error: {str(e)[:200]}"})
 
     asyncio.create_task(run())
