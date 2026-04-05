@@ -38,11 +38,13 @@ body{background:#000;color:var(--t1);font-family:'Space Grotesk',sans-serif;heig
 .top-right{display:flex;gap:10px;align-items:center}
 .top-btn{background:none;border:none;color:rgba(var(--cr),var(--cg),var(--cb),calc(.5 + var(--e)*.3));width:40px;height:40px;cursor:pointer;display:flex;align-items:center;justify-content:center;border-radius:50%;transition:all .15s;position:relative}
 .top-btn:active{box-shadow:0 0 20px rgba(var(--cr),var(--cg),var(--cb),.25)}
+.top-btn.on{color:rgba(var(--cr),var(--cg),var(--cb),1);animation:pulse-btn 1s ease-in-out infinite}
+@keyframes pulse-btn{0%,100%{opacity:1}50%{opacity:.4}}
 .top-btn svg{width:20px;height:20px}
 .badge{position:absolute;top:2px;right:2px;background:rgba(var(--cr),var(--cg),var(--cb),.85);color:#000;font-size:.5em;font-family:'JetBrains Mono',monospace;font-weight:500;min-width:16px;height:16px;border-radius:8px;display:flex;align-items:center;justify-content:center;padding:0 4px}
 
 /* ── center — player ── */
-.center{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;pointer-events:none;position:relative;min-height:0}
+.center{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;pointer-events:none;position:relative;min-height:0;padding-bottom:60px}
 .player{pointer-events:auto;width:min(92vw,420px);display:flex;flex-direction:column;align-items:center;gap:0}
 
 /* ── player card — cover as background, everything overlaid ── */
@@ -121,8 +123,13 @@ body{background:#000;color:var(--t1);font-family:'Space Grotesk',sans-serif;heig
 .member .mn.dj{color:rgba(var(--cr),var(--cg),var(--cb),.9);font-weight:500}
 .member .mt{font-size:.45em;color:rgba(var(--cr),var(--cg),var(--cb),.7);letter-spacing:2px;text-transform:uppercase;font-family:'JetBrains Mono',monospace;padding:2px 6px;border-radius:8px;background:rgba(var(--cr),var(--cg),var(--cb),.08)}
 
-/* ── bottom — breathes with music ── */
-.bottom{padding:12px 20px max(14px,env(safe-area-inset-bottom));backdrop-filter:blur(28px);background:rgba(0,0,0,calc(.35 + var(--e)*.12));box-shadow:0 calc(var(--b)*-3px) calc(var(--b)*20px) rgba(var(--cr),var(--cg),var(--cb),calc(var(--b)*.06)),inset 0 .5px 0 rgba(var(--cr),var(--cg),var(--cb),.04)}
+/* ── drawer — slide-up library ── */
+.drawer{position:fixed;bottom:0;left:0;right:0;z-index:10;display:flex;flex-direction:column;max-height:80dvh;transform:translateY(calc(100% - 56px));transition:transform .35s cubic-bezier(.4,0,.2,1);background:rgba(6,6,6,.92);backdrop-filter:blur(40px);border-radius:18px 18px 0 0;box-shadow:0 -2px 30px rgba(0,0,0,.6),inset 0 .5px 0 rgba(var(--cr),var(--cg),var(--cb),.06)}
+.drawer.open{transform:translateY(0)}
+.drawer-handle{display:flex;justify-content:center;padding:10px 0 6px;cursor:pointer;touch-action:none}
+.drawer-pill{width:36px;height:4px;border-radius:2px;background:rgba(var(--cr),var(--cg),var(--cb),calc(.15 + var(--e)*.1));transition:background .3s}
+.drawer-head{padding:0 16px 6px}
+.drawer-body{flex:1;overflow-y:auto;padding:0 16px max(14px,env(safe-area-inset-bottom));scrollbar-width:thin;scrollbar-color:rgba(var(--cr),var(--cg),var(--cb),.08) transparent}
 
 /* search — reactive */
 .url-bar{display:flex;align-items:center;background:rgba(var(--cr),var(--cg),var(--cb),calc(.02 + var(--e)*.03));border-radius:12px;margin-bottom:8px;padding:0 4px;transition:box-shadow .15s;position:relative}
@@ -136,16 +143,26 @@ body{background:#000;color:var(--t1);font-family:'Space Grotesk',sans-serif;heig
 .send-btn svg{width:18px;height:18px;fill:currentColor}
 .send-btn:disabled{opacity:.2}
 /* suggestions dropdown */
-.suggest{position:absolute;bottom:100%;left:0;right:0;background:rgba(0,0,0,.85);backdrop-filter:blur(24px);border-radius:12px;margin-bottom:4px;overflow:hidden;display:none;z-index:10;box-shadow:0 -4px 24px rgba(0,0,0,.5),inset 0 0 0 .5px rgba(var(--cr),var(--cg),var(--cb),.06)}
+.suggest{position:absolute;bottom:100%;left:0;right:0;background:rgba(12,12,12,.95);backdrop-filter:blur(24px);border-radius:12px;margin-bottom:4px;overflow:hidden;display:none;z-index:20;box-shadow:0 -4px 24px rgba(0,0,0,.5),inset 0 0 0 .5px rgba(var(--cr),var(--cg),var(--cb),.06)}
 .suggest.open{display:block}
 .suggest-item{padding:11px 14px;font-size:.8em;color:var(--t2);cursor:pointer;transition:background .1s,color .1s;letter-spacing:.2px}
 .suggest-item:active,.suggest-item.sel{background:rgba(var(--cr),var(--cg),var(--cb),.08);color:var(--t1)}
-.us{font-size:.6em;color:var(--t3);min-height:16px;font-family:'JetBrains Mono',monospace;letter-spacing:.5px;padding:0 4px}
+.us{font-size:.6em;color:var(--t3);min-height:16px;font-family:'JetBrains Mono',monospace;letter-spacing:.5px;padding:0 4px;position:relative;overflow:hidden}
 .us.on{color:var(--t2)}
 .us.ok{color:var(--t1)}
+.grab-bar{position:absolute;left:0;bottom:0;height:2px;background:rgba(var(--cr),var(--cg),var(--cb),.7);border-radius:1px;transition:width .3s ease;width:0}
+.us.on .grab-bar{box-shadow:0 0 8px rgba(var(--cr),var(--cg),var(--cb),.4)}
+.us.on .grab-bar.ind{width:30%!important;animation:gslide 1.5s ease-in-out infinite}
+.us.on .grab-text{animation:gpulse 1.2s ease-in-out infinite}
+@keyframes gpulse{0%,100%{opacity:.7}50%{opacity:1}}
+@keyframes gslide{0%{left:0;width:30%}50%{left:70%;width:30%}100%{left:0;width:30%}}
+.grab-log{font-family:'JetBrains Mono',monospace;font-size:.5em;color:rgba(var(--cr),var(--cg),var(--cb),.35);max-height:0;overflow:hidden;transition:max-height .3s ease;line-height:1.5;padding:0 4px;white-space:pre;overflow-x:hidden;text-overflow:ellipsis}
+.grab-log.open{max-height:60px;overflow-y:auto}
+.grab-log span{display:block;opacity:0;animation:logIn .2s ease forwards}
+@keyframes logIn{to{opacity:1}}
 
 /* queue — active track pulses with bass */
-.q-list{display:flex;flex-direction:column;gap:0;max-height:28vh;overflow-y:auto;scrollbar-width:thin;scrollbar-color:rgba(var(--cr),var(--cg),var(--cb),.08) transparent;padding:2px 0 6px}
+.q-list{display:flex;flex-direction:column;gap:0;padding:2px 0 6px}
 .q-item{display:flex;align-items:center;padding:11px 12px;font-size:.78em;color:var(--t2);cursor:pointer;border-radius:10px;transition:color .15s,background .15s;letter-spacing:.2px}
 .q-item:active{background:rgba(var(--cr),var(--cg),var(--cb),.06);box-shadow:0 0 14px rgba(var(--cr),var(--cg),var(--cb),.1)}
 .q-item.on{color:var(--t1);background:rgba(var(--cr),var(--cg),var(--cb),calc(.04 + var(--b)*.06));box-shadow:0 0 calc(var(--b)*18px) rgba(var(--cr),var(--cg),var(--cb),calc(var(--b)*.12))}
@@ -186,8 +203,9 @@ body{background:#000;color:var(--t1);font-family:'Space Grotesk',sans-serif;heig
   .eq-row{height:40px}
   .ply{width:68px;height:68px}
   .ply svg{width:24px;height:24px}
-  .q-list{max-height:40vh}
-  .bottom{padding:14px 28px max(14px,env(safe-area-inset-bottom))}
+  .q-list{max-height:none}
+  .drawer{max-width:480px;left:50%;transform:translateX(-50%) translateY(calc(100% - 56px))}
+  .drawer.open{transform:translateX(-50%) translateY(0)}
   .q-item:hover{background:rgba(var(--cr),var(--cg),var(--cb),.04)}
   .cb:hover{color:rgba(var(--cr),var(--cg),var(--cb),.7)}
   .top-btn:hover{color:rgba(var(--cr),var(--cg),var(--cb),.8)}
@@ -240,6 +258,12 @@ body{background:#000;color:var(--t1);font-family:'Space Grotesk',sans-serif;heig
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="9" cy="7" r="3"/><path d="M9 13c-4 0-6 2-6 4v1h12v-1c0-2-2-4-6-4z"/><circle cx="17" cy="9" r="2.5"/><path d="M17 13c2.5 0 4 1.2 4 3v1h-4"/></svg>
         <span class="badge" id="pc">0</span>
       </button>
+      <button class="top-btn" id="rec-btn" title="recognize">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="12" cy="12" r="4"/><path d="M4.93 4.93l2.83 2.83M16.24 16.24l2.83 2.83M4.93 19.07l2.83-2.83M16.24 7.76l2.83-2.83M12 2v3M12 19v3M2 12h3M19 12h3"/></svg>
+      </button>
+      <button class="top-btn" id="cap-btn" title="capture">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="12" cy="13" r="3"/><path d="M5 7h2l2-3h6l2 3h2a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9a2 2 0 012-2z"/></svg>
+      </button>
       <button class="top-btn" id="qr-btn">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="3" height="3"/><line x1="21" y1="14" x2="21" y2="17"/><line x1="17" y1="21" x2="21" y2="21"/></svg>
       </button>
@@ -276,37 +300,38 @@ body{background:#000;color:var(--t1);font-family:'Space Grotesk',sans-serif;heig
       <div class="hud" id="stats">
         <span class="hud-v" id="xbpm">--</span><span class="hud-l">BPM</span>
         <span class="hud-sep">·</span>
-        <span class="hud-v" id="xdb">--</span><span class="hud-l">dB</span>
-        <span class="hud-sep">·</span>
         <span class="hud-v" id="xnodes">0</span><span class="hud-l">NODES</span>
         <span class="hud-sep">·</span>
         <span class="hud-v sync-tap" id="sync-btn"><span id="xsync">--</span></span><span class="hud-l">SYNC</span>
-        <span class="hud-sep">·</span>
-        <span class="hud-v" id="xrtt">--</span><span class="hud-l">RTT</span>
-        <span class="hud-sep">·</span>
-        <span class="hud-v" id="xdrift">--</span><span class="hud-l">DRIFT</span>
-        <span class="hud-sep hide-m">·</span>
-        <span class="hud-v hide-m" id="xjit">--</span><span class="hud-l hide-m">JIT</span>
-        <span class="hud-sep hide-m">·</span>
-        <span class="hud-v hide-m" id="xsr">--</span><span class="hud-l hide-m">SR</span>
-        <span class="hud-sep hide-m">·</span>
-        <span class="hud-v hide-m" id="xfps">--</span><span class="hud-l hide-m">FPS</span>
       </div>
+      <!-- hidden stat holders for JS that still writes to them -->
+      <span id="xdb" style="display:none">--</span>
+      <span id="xrtt" style="display:none">--</span>
+      <span id="xdrift" style="display:none">--</span>
+      <span id="xjit" style="display:none">--</span>
+      <span id="xsr" style="display:none">--</span>
+      <span id="xfps" style="display:none">--</span>
     </div>
   </div>
 
-  <div class="bottom">
-    <div class="url-bar">
-      <div class="suggest" id="sug"></div>
-      <input type="text" id="url" placeholder="search or paste url" autocomplete="off">
-      <button class="send-btn" id="send">
-        <svg class="ico-mic" viewBox="0 0 24 24"><path d="M12 1a3 3 0 00-3 3v8a3 3 0 006 0V4a3 3 0 00-3-3zM19 10v2a7 7 0 01-14 0v-2M12 19v4M8 23h8"/></svg>
-        <svg class="ico-go" viewBox="0 0 24 24" style="display:none"><path d="M22 2L11 13M22 2l-7 20-4-9-9-4z"/></svg>
-      </button>
+  <!-- ── Library drawer ── -->
+  <div class="drawer" id="drawer">
+    <div class="drawer-handle" id="drawer-handle"><div class="drawer-pill"></div></div>
+    <div class="drawer-head">
+      <div class="url-bar">
+        <div class="suggest" id="sug"></div>
+        <input type="text" id="url" placeholder="search or paste url" autocomplete="off" autocapitalize="off">
+        <button class="send-btn" id="send">
+          <svg class="ico-go" viewBox="0 0 24 24"><path d="M22 2L11 13M22 2l-7 20-4-9-9-4z"/></svg>
+        </button>
+      </div>
+      <div class="us" id="us"><span class="grab-text"></span><div class="grab-bar"></div></div>
+      <div class="grab-log" id="grab-log"></div>
     </div>
-    <div class="us" id="us"></div>
-    <div class="q-list" id="ql"></div>
-    <div class="upload-btn" id="ulb">upload<input type="file" id="fi" accept="audio/*" multiple></div>
+    <div class="drawer-body" id="drawer-body">
+      <div class="q-list" id="ql"></div>
+      <div class="upload-btn" id="ulb">+ add files<input type="file" id="fi" accept="audio/*" multiple></div>
+    </div>
   </div>
 </div>
 
@@ -324,7 +349,7 @@ let myName=localStorage.getItem('rv_name')||'';
 let myAvatar=localStorage.getItem('rv_avatar')||'';
 const AVATARS='⚡🔮👁🌀💀🦇🌙⛧🕸◉'.match(/./gu);
 
-function toast(t){const e=$('#to');e.textContent=t;e.classList.add('v');setTimeout(()=>e.classList.remove('v'),2500)}
+function toast(t,ms){const e=$('#to');e.textContent=t;e.classList.add('v');setTimeout(()=>e.classList.remove('v'),ms||2500)}
 
 // ═══════════════════════════════════════════════════════════
 //  GATE
@@ -684,13 +709,21 @@ function loadAudio(name){
 function ensureAudio(){initAudioCtx();if(audioCtx&&audioCtx.state==='suspended')audioCtx.resume().catch(()=>{})}
 
 // ── Core: play track from server start_ts ──
+// start_ts can be in the future (buffer window) or past (resume)
 async function onPlay(track,startTs){
   ct=track;playing=false;ui();ensureAudio();
   try{await loadAudio(track)}catch(e){toast(''+e);return}
   connectAudio();
-  // calculate where we should be
-  const elapsed=(Date.now()+serverOffset)-startTs;
-  audio.currentTime=Math.max(0,elapsed/1000);
+  // how far into the track should we be?
+  const serverNow=Date.now()+serverOffset;
+  const elapsed=serverNow-startTs;
+  if(elapsed<0){
+    // start_ts is in the future — we have buffer time. wait for it.
+    await new Promise(r=>setTimeout(r,-elapsed));
+    audio.currentTime=0;
+  }else{
+    audio.currentTime=Math.max(0,elapsed/1000);
+  }
   try{await audio.play();playing=true;ui()}catch(e){toast('tap to play')}
 }
 
@@ -807,15 +840,19 @@ function onPong(d){const now=Date.now(),rtt=now-d.client_ts,off=d.server_ts+rtt/
 
 // ── Smart send button: mic when empty, send when has text ──
 const sendBtn=$('#send'),urlIn=$('#url');
-const icoMic=sendBtn.querySelector('.ico-mic'),icoGo=sendBtn.querySelector('.ico-go');
-function updateSendBtn(){const has=urlIn.value.trim().length>0;icoMic.style.display=has?'none':'';icoGo.style.display=has?'':'none';sendBtn.classList.toggle('has-text',has)}
+function updateSendBtn(){sendBtn.classList.toggle('has-text',urlIn.value.trim().length>0)}
 urlIn.addEventListener('input',updateSendBtn);
 
 // ── YouTube search suggestions ──
 const sugEl=$('#sug');
-let sugTimer=null,sugSel=-1,sugItems=[],sugPicking=false;
+let sugTimer=null,sugSel=-1,sugItems=[];
 function closeSug(){sugEl.classList.remove('open');sugEl.innerHTML='';sugSel=-1;sugItems=[]}
-function pickSug(text){sugPicking=true;urlIn.value=text;updateSendBtn();closeSug();doSend();setTimeout(()=>sugPicking=false,100)}
+function pickSug(text){urlIn.value=text;updateSendBtn();closeSug();doSend()}
+// Delegate — pointerdown with preventDefault stops blur from firing
+sugEl.addEventListener('pointerdown',e=>{
+  const item=e.target.closest('.suggest-item');
+  if(item){e.preventDefault();pickSug(item.textContent)}
+});
 async function fetchSug(q){
   if(q.length<2||q.startsWith('http')){closeSug();return}
   try{
@@ -825,14 +862,10 @@ async function fetchSug(q){
     sugItems=items;sugSel=-1;
     sugEl.innerHTML=items.map((s,i)=>`<div class="suggest-item" data-i="${i}">${s}</div>`).join('');
     sugEl.classList.add('open');
-    sugEl.querySelectorAll('.suggest-item').forEach(el=>{
-      el.ontouchstart=e=>{e.preventDefault();pickSug(el.textContent)};
-      el.onmousedown=e=>{e.preventDefault();pickSug(el.textContent)};
-    });
   }catch(e){closeSug()}
 }
 urlIn.addEventListener('input',()=>{clearTimeout(sugTimer);sugTimer=setTimeout(()=>fetchSug(urlIn.value.trim()),250)});
-urlIn.addEventListener('blur',()=>{if(!sugPicking)setTimeout(closeSug,300)});
+urlIn.addEventListener('blur',()=>setTimeout(closeSug,200));
 urlIn.addEventListener('keydown',e=>{
   if(!sugItems.length)return;
   if(e.key==='ArrowDown'){e.preventDefault();sugSel=Math.min(sugSel+1,sugItems.length-1);sugEl.querySelectorAll('.suggest-item').forEach((el,i)=>el.classList.toggle('sel',i===sugSel));urlIn.value=sugItems[sugSel];updateSendBtn()}
@@ -840,13 +873,10 @@ urlIn.addEventListener('keydown',e=>{
   else if(e.key==='Escape')closeSug();
 });
 
-const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
-let sr;
-if(SR){sr=new SR();sr.continuous=false;sr.interimResults=false;sr.lang='en';sr.onresult=e=>{urlIn.value=e.results[0][0].transcript;sendBtn.classList.remove('on');updateSendBtn();doSend()};sr.onerror=()=>sendBtn.classList.remove('on');sr.onend=()=>sendBtn.classList.remove('on')}
+function setGrab(text,pct,cls){const el=$('#us'),bar=el.querySelector('.grab-bar');el.className='us'+(cls?' '+cls:'');el.querySelector('.grab-text').textContent=text;if(pct!=null){bar.classList.remove('ind');bar.style.width=pct+'%'}else if(cls==='on'){bar.classList.add('ind');bar.style.width=''}else{bar.classList.remove('ind');bar.style.width='0'}}
+async function doSend(){const q=urlIn.value.trim();if(!q)return;closeSug();sendBtn.disabled=true;setGrab('searching...',5,'on');try{await fetch('/grab',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({q})})}catch(e){setGrab('failed',0);sendBtn.disabled=false}}
 
-async function doSend(){const q=urlIn.value.trim();if(!q)return;closeSug();sendBtn.disabled=true;$('#us').textContent='searching...';$('#us').className='us on';try{await fetch('/grab',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({q})})}catch(e){$('#us').textContent='failed';$('#us').className='us';sendBtn.disabled=false}}
-
-sendBtn.onclick=()=>{vib(12);if(urlIn.value.trim()){doSend()}else if(sr){sendBtn.classList.add('on');sr.start()}};
+sendBtn.onclick=()=>{vib(12);doSend()};
 urlIn.onkeydown=e=>{if(e.key==='Enter'){closeSug();doSend()}};
 $('#ulb').onclick=()=>$('#fi').click();
 $('#fi').onchange=async()=>{for(const f of $('#fi').files){const fd=new FormData();fd.append('file',f);toast('uploading');const r=await fetch('/upload',{method:'POST',body:fd});if(r.ok){toast(f.name);loadQ()}else toast('failed')}};
@@ -856,6 +886,32 @@ const pageUrl=location.href;$('#surl').textContent=pageUrl;let qrDone=false;
 $('#qr-btn').onclick=()=>{$('#modal').classList.add('open');if(!qrDone){makeQR(pageUrl,$('#qr'));qrDone=true};vib(15)};
 $('#modal').onclick=e=>{if(e.target===$('#modal'))$('#modal').classList.remove('open')};
 $('#surl').onclick=()=>{navigator.clipboard.writeText(pageUrl).then(()=>{$('#surl').classList.add('copied');toast('copied');setTimeout(()=>$('#surl').classList.remove('copied'),2000)})};
+
+// ── Recognize ──
+$('#rec-btn').onclick=async()=>{
+  vib(12);if(!ct){toast('play something first');return}
+  toast('listening...');$('#rec-btn').classList.add('on');
+  try{
+    const pos=Math.round(audio.currentTime||0);
+    const r=await fetch('/api/recognize',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({track:ct,pos_s:pos})});
+    const d=await r.json();
+    if(d.found){toast(d.artist+' — '+d.title,6000)}
+    else{toast('no match'+(d.raw?' ('+d.raw+')':''))}
+  }catch(e){toast('error: '+e)}
+  finally{$('#rec-btn').classList.remove('on')}
+};
+
+// ── Capture ──
+$('#cap-btn').onclick=async()=>{
+  vib(12);toast('recording 15s...');$('#cap-btn').classList.add('on');
+  try{
+    const r=await fetch('/api/capture',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({seconds:15})});
+    const d=await r.json();
+    if(d.ok){toast('captured!');const a=document.createElement('a');a.href=d.url;a.download='rave-clip.mp4';a.click()}
+    else{toast(d.error||'failed')}
+  }catch(e){toast('error: '+e)}
+  finally{$('#cap-btn').classList.remove('on')}
+};
 
 let si;
 function connect(){
@@ -874,9 +930,11 @@ function connect(){
       case'sync':onSync(d);break;
       case'stop':stopAll();break;
       case'you_are_host':isHost=true;toast('you are dj');renderPeers();break;
-      case'kicked':ws.close();toast('kicked by dj');break;
+      case'kicked':djPin='';localStorage.removeItem('rv_pin');ws.close();toast('kicked by dj');break;
+      case'info':toast(d.msg);break;
       case'tracks_changed':loadQ();break;
-      case'grab_status':{const st=$('#us'),btn=$('#send');if(d.status==='done'){st.textContent=d.name||'done';st.className='us ok';btn.disabled=false;$('#url').value='';loadQ();setTimeout(()=>{st.textContent=''},4000)}else if(d.status.startsWith('error')){st.textContent=d.status;st.className='us';btn.disabled=false}else{st.textContent=d.status;st.className='us on'}break}
+      case'grab_status':{const btn=$('#send'),gl=$('#grab-log');if(d.status==='done'){setGrab(d.name||'done',100,'ok');btn.disabled=false;$('#url').value='';loadQ();setTimeout(()=>{setGrab('',0);gl.className='grab-log';gl.innerHTML=''},4000)}else if(d.status.startsWith('error')){setGrab(d.status,0);btn.disabled=false;gl.className='grab-log'}else{const pct=d.pct!=null?d.pct:null;setGrab(d.status,pct!=null?Math.max(5,pct):null,'on');gl.className='grab-log open'}break}
+      case'grab_log':{const gl=$('#grab-log');const s=document.createElement('span');s.textContent=d.line;gl.appendChild(s);while(gl.children.length>8)gl.removeChild(gl.firstChild);gl.scrollTop=gl.scrollHeight;break}
     }
   };
   ws.onclose=()=>{$('#xsync').textContent='...';$('#xsync').className='sv warn';setTimeout(connect,2000)};
@@ -993,6 +1051,14 @@ $('#seek').addEventListener('pointerdown',e=>{seeking=true;seekTo(e);
   };
   document.addEventListener('pointermove',move);document.addEventListener('pointerup',up)
 });
+
+// ── Drawer toggle ──
+const drawer=$('#drawer');
+$('#drawer-handle').onclick=()=>{drawer.classList.toggle('open');vib(6)};
+// Tapping a track closes drawer
+document.addEventListener('click',e=>{if(e.target.closest('.qi-name'))setTimeout(()=>drawer.classList.remove('open'),200)});
+// Open drawer when focusing search
+$('#url').addEventListener('focus',()=>{drawer.classList.add('open')});
 
 (async()=>{try{if('wakeLock'in navigator)await navigator.wakeLock.request('screen')}catch(e){}})();
 connect();
