@@ -52,14 +52,23 @@ Exposed via Tailscale Funnel for sharing.
 ## What needs to be done
 
 ### UI overhaul — Spotify-grade experience
-- [ ] **Full-bleed cover art**: cover behind the player area, large and slightly transparent (like Spotify's color wash), not a small square on the side
+- [x] **Full-bleed cover art**: cover as player card background with gradient overlay
+- [x] **Wavy seek bar**: canvas sinusoidal wave, audio-reactive (Spotify Pixel lockscreen style)
+- [x] **EQ visualizer**: 48-bar equalizer embedded in player card, storm-colored
+- [x] **HUD stats**: single-line ticker with storm-colored values
 - [ ] **Video playback**: if the source is a YouTube video, show the video as the background/visual instead of just audio — enhances the vibe
 - [ ] Polish transitions, loading states, and micro-interactions
+
+### Sync
+- [x] **Buffer-first sync**: no countdown, clients calculate position from server timestamp
+- [x] **Pause/resume**: proper pause at position, resume without reset
+- [x] **Manual sync button**: one-shot resync from server truth, no auto-correction glitches
+- [x] **DJ seek broadcast**: seek bar drags propagate to all followers
 
 ### Playlists & queue management
 - [ ] **Playlists**: create, name, save, load playlists (persist in SQLite)
 - [ ] **Queue**: proper queue with reorder (drag), add-next, add-to-end
-- [ ] **Auto-advance**: when a track ends, play the next one in queue
+- [x] **Auto-advance**: when a track ends, play the next one in queue
 - [ ] **Queue sync**: queue state synced across all connected clients
 
 ### Storage & library
@@ -74,8 +83,18 @@ Exposed via Tailscale Funnel for sharing.
 - [ ] Consider building a custom recognition pipeline (spectrogram matching, neural audio fingerprinting)
 - [ ] Long-term: investigate tinygrad as the inference backend (tribute to geohot, learning opportunity)
 
+### WebGPU visuals
+- [ ] Replace WebGL orb with WebGPU compute shaders — particle systems, fluid sim, spectrograms
+- [ ] Audio-reactive GPU pipeline: frequency data → compute shader → render
+- [ ] Explore reaction-diffusion, flow fields, raymarched volumes
+
+### WebAssembly
+- [ ] Compile chromaprint or similar to WASM for client-side audio fingerprinting
+- [ ] Client-side audio DSP: EQ, compression, effects (no server round-trip)
+- [ ] Explore tinygrad → WASM for neural audio fingerprinting
+
 ### Security (for Funnel exposure)
-- [ ] Auth gate: shared secret or token to prevent random internet access
+- [x] DJ PIN: `DJ_PIN` env var — only PIN holders can control playback
 - [ ] Rate limiting on `/grab` and `/upload`
 - [ ] File size limits on upload
 - [ ] Input validation on yt-dlp args (prevent `--` flag injection)

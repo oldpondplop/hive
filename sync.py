@@ -19,6 +19,8 @@ COVERS.mkdir(exist_ok=True)
 COOKIES = HERE / "cookies.txt"
 DB_PATH = HERE / "tracks.db"
 
+DJ_PIN = os.environ.get("DJ_PIN", "")  # set to require PIN for DJ control
+
 _src = os.environ.get("SOURCE_IP")
 YT_DLP = [
     "/usr/bin/yt-dlp",
@@ -98,6 +100,7 @@ host_id: str | None = None
 current_track: str | None = None
 play_started_at: int | None = None   # server ms when track started
 is_playing: bool = False
+pause_pos_ms: int = 0                # ms position when paused
 
 
 def now_ms() -> int:
@@ -223,7 +226,16 @@ async def grab(request: Request):
                 if proc.returncode != 0:
                     err = stderr.decode(errors="replace").strip() or output
                     raise RuntimeError(err[:300])
-                name = Path(output.strip().split("\n")[-1]).name
+                # --print gives .webm but -x converts to .opus; find actual file
+                printed = Path(output.strip().split("\n")[-1])
+                stem = printed.stem
+                actual = None
+                for ext in (".opus", ".webm", ".m4a", ".ogg", ".mp3"):
+                    candidate = TRACKS / (stem + ext)
+                    if candidate.exists():
+                        actual = candidate
+                        break
+                name = actual.name if actual else printed.name
                 source = "youtube"
                 # Move cues to front for instant seek
                 fpath = TRACKS / name
@@ -271,19 +283,22 @@ async def delete_track(name: str):
 
 @app.websocket("/ws")
 async def ws_endpoint(ws: WebSocket):
-    global host_id, current_track, play_started_at, is_playing
+    global host_id, current_track, play_started_at, is_playing, pause_pos_ms
     await ws.accept()
 
     cid = os.urandom(4).hex()
     clients[cid] = {"ws": ws, "name": f"node-{cid[:4]}", "avatar": "⚡"}
 
-    first_host = host_id is None
+    first_host = host_id is None and not DJ_PIN
     if first_host:
         host_id = cid
 
-    hello = {"type": "hello", "id": cid, "is_host": first_host, "peers": peer_list()}
-    if is_playing and current_track and play_started_at:
-        hello["now_playing"] = {"track": current_track, "elapsed_ms": now_ms() - play_started_at}
+    hello = {"type": "hello", "id": cid, "is_host": first_host, "needs_pin": bool(DJ_PIN), "peers": peer_list()}
+    if current_track:
+        if is_playing and play_started_at:
+            hello["now_playing"] = {"track": current_track, "elapsed_ms": now_ms() - play_started_at}
+        elif not is_playing and pause_pos_ms > 0:
+            hello["paused"] = {"track": current_track, "pos_ms": pause_pos_ms}
     await ws.send_text(json.dumps(hello))
     await broadcast({"type": "peers", "peers": peer_list()}, exclude=cid)
 
@@ -308,44 +323,67 @@ async def ws_endpoint(ws: WebSocket):
                     await broadcast({"type": "peers", "peers": peer_list()})
 
             elif t == "claim_dj":
+                if DJ_PIN and data.get("pin") != DJ_PIN:
+                    await ws.send_text(json.dumps({"type": "pin_fail"}))
+                    continue
                 host_id = cid
+                clients[cid]["admin"] = True
                 await broadcast({"type": "peers", "peers": peer_list()})
                 await ws.send_text(json.dumps({"type": "you_are_host"}))
 
+            # ── play: new track from 0, or resume from pos ──
             elif t == "play":
                 if cid == host_id or host_id not in clients:
                     if host_id not in clients:
                         host_id = cid
                     track = data.get("track")
-                    play_at = now_ms() + 5000
+                    from_ms = data.get("pos_ms", 0)
                     current_track = track
-                    play_started_at = play_at
+                    # play_started_at = "the server time when pos was 0"
+                    play_started_at = now_ms() - from_ms
+                    pause_pos_ms = 0
                     is_playing = True
-                    await broadcast({"type": "play", "track": track, "at": play_at})
+                    await broadcast({"type": "play", "track": track,
+                                     "start_ts": play_started_at})
 
-            elif t == "sync_pos":
-                if cid == host_id and is_playing:
-                    await broadcast({
-                        "type": "sync_pos", "track": current_track,
-                        "pos_ms": data.get("pos_ms", 0), "server_ts": now_ms(),
-                    }, exclude=cid)
+            # ── pause: freeze at position ──
+            elif t == "pause":
+                if cid == host_id or host_id not in clients:
+                    pause_pos_ms = data.get("pos_ms", 0)
+                    is_playing = False
+                    await broadcast({"type": "pause", "track": current_track,
+                                     "pos_ms": pause_pos_ms})
 
-            elif t == "request_sync":
-                # Follower asks host for current position
-                if is_playing and host_id and host_id in clients and host_id != cid:
-                    try:
-                        await clients[host_id]["ws"].send_text(
-                            json.dumps({"type": "send_pos"})
-                        )
-                    except Exception:
-                        pass
+            # ── seek: DJ moved the playhead ──
+            elif t == "seek":
+                if cid == host_id and current_track:
+                    pos = data.get("pos_ms", 0)
+                    if is_playing:
+                        play_started_at = now_ms() - pos
+                    else:
+                        pause_pos_ms = pos
+                    await broadcast({"type": "seek", "pos_ms": pos}, exclude=cid)
+
+            # ── sync: follower asks "where are we?" ──
+            elif t == "sync":
+                if is_playing and current_track and play_started_at:
+                    elapsed = now_ms() - play_started_at
+                    await ws.send_text(json.dumps({
+                        "type": "sync", "track": current_track,
+                        "pos_ms": elapsed, "server_ts": now_ms()}))
+                elif not is_playing and current_track:
+                    await ws.send_text(json.dumps({
+                        "type": "sync", "track": current_track,
+                        "pos_ms": pause_pos_ms, "paused": True,
+                        "server_ts": now_ms()}))
 
             elif t == "kick":
                 if cid == host_id:
                     target = data.get("target")
                     if target and target in clients and target != host_id:
                         try:
-                            await clients[target]["ws"].send_text(json.dumps({"type": "kicked"}))
+                            await clients[target]["ws"].send_text(
+                                json.dumps({"type": "kicked"}))
                             await clients[target]["ws"].close()
                         except Exception:
                             pass
@@ -357,6 +395,7 @@ async def ws_endpoint(ws: WebSocket):
                     is_playing = False
                     current_track = None
                     play_started_at = None
+                    pause_pos_ms = 0
                     await broadcast({"type": "stop"})
 
     except (WebSocketDisconnect, RuntimeError):
@@ -364,7 +403,11 @@ async def ws_endpoint(ws: WebSocket):
     finally:
         clients.pop(cid, None)
         if host_id == cid:
-            host_id = next(iter(clients), None)
+            # If PIN mode, only pass to another admin; otherwise next in line
+            if DJ_PIN:
+                host_id = next((k for k, v in clients.items() if v.get("admin")), None)
+            else:
+                host_id = next(iter(clients), None)
             if host_id:
                 try:
                     await clients[host_id]["ws"].send_text(json.dumps({"type": "you_are_host"}))

@@ -116,8 +116,7 @@ body{background:#000;color:var(--t1);font-family:'Space Grotesk',sans-serif;heig
 .member:active{background:rgba(255,255,255,.04)}
 .member .av{font-size:1.1em;width:22px;text-align:center}
 .member .mn{flex:1;font-size:.75em;color:var(--t2);letter-spacing:.2px}
-.member .kick{background:none;border:none;color:rgba(244,63,94,.5);font-size:.65em;padding:2px 8px;border-radius:8px;cursor:pointer;opacity:0;transition:opacity .15s,background .1s;letter-spacing:.3px}
-.member:hover .kick,.member:active .kick{opacity:1}
+.member .kick{background:none;border:none;color:rgba(244,63,94,.5);font-size:.65em;padding:2px 8px;border-radius:8px;cursor:pointer;transition:opacity .15s,background .1s;letter-spacing:.3px}
 .member .kick:active{background:rgba(244,63,94,.15);color:rgba(244,63,94,.9)}
 .member .mn.dj{color:rgba(var(--cr),var(--cg),var(--cb),.9);font-weight:500}
 .member .mt{font-size:.45em;color:rgba(var(--cr),var(--cg),var(--cb),.7);letter-spacing:2px;text-transform:uppercase;font-family:'JetBrains Mono',monospace;padding:2px 6px;border-radius:8px;background:rgba(var(--cr),var(--cg),var(--cb),.08)}
@@ -318,7 +317,8 @@ body{background:#000;color:var(--t1);font-family:'Space Grotesk',sans-serif;heig
 const $=s=>document.querySelector(s);
 const R=document.documentElement.style; // for setting CSS vars
 const vib=ms=>{try{navigator.vibrate(ms)}catch(e){}};
-let ws,myId,isHost=false,serverOffset=0,syncSamples=[];
+let ws,myId,isHost=false,serverOffset=0,syncSamples=[],needsPin=false;
+let djPin=localStorage.getItem('rv_pin')||'';
 let ct=null,playing=false,peers=[];
 let myName=localStorage.getItem('rv_name')||'';
 let myAvatar=localStorage.getItem('rv_avatar')||'';
@@ -661,36 +661,15 @@ function draw(){
 draw();
 
 // ═══════════════════════════════════════════════════════════
-//  AUDIO
+//  AUDIO — buffer-first, seek-to-position, no countdown
 // ═══════════════════════════════════════════════════════════
 let audio=new Audio();audio.preload='auto';
 audio.onended=()=>{playing=false;audio.currentTime=0;ui();bass=mid=high=energy=kick=0;autoAdvance()};
 
-let cdTimer=null;
-function showCountdown(secs,trackName){
-  const cd=$('#cd'),num=$('#cdn'),lbl=$('#cdl'),flash=$('#cdf');
-  cd.classList.add('on');lbl.textContent=trackName.replace(/\.[^.]+$/,'');
-  let remaining=secs;
-  function tick(){
-    if(remaining<=0){cd.classList.remove('on');flash.classList.remove('on');cdTimer=null;return}
-    num.textContent=remaining;
-    num.style.animation='none';num.offsetHeight;num.style.animation='cd-pulse .35s ease-out';
-    flash.classList.add('on');setTimeout(()=>flash.classList.remove('on'),100);
-    for(let r=0;r<(remaining===1?3:2);r++){const ring=document.createElement('div');ring.className='cd-ring';ring.style.left='50%';ring.style.top='50%';ring.style.transform='translate(-50%,-50%)';ring.style.animationDelay=r*80+'ms';cd.appendChild(ring);setTimeout(()=>ring.remove(),1300)}
-    const n=6-remaining;for(let i=0;i<2+n;i++)spawnBolt();
-    if(remaining<=3)for(let i=0;i<2;i++)spawnLongBolt();
-    if(remaining===1){for(let i=0;i<4;i++)spawnLongBolt();spawnBass();spawnBass()}
-    spawnBass();
-    vib(remaining===1?[40,20,40,20,80]:remaining<=2?[30,15,50]:25);
-    remaining--;cdTimer=setTimeout(tick,1000);
-  }
-  tick();
-}
 function loadAudio(name){
   return new Promise((res,rej)=>{
     audio.pause();
-    const url='/tracks/'+encodeURIComponent(name);
-    audio.src=url;
+    audio.src='/tracks/'+encodeURIComponent(name);
     const ok=()=>{cleanup();res()};
     const err=()=>{cleanup();const e=audio.error;rej(e?e.message||'code '+e.code:'load error')};
     const timer=setTimeout(()=>{cleanup();res()},8000);
@@ -700,29 +679,63 @@ function loadAudio(name){
     audio.load();
   });
 }
-async function playAt(name,atServerMs){
-  playing=false;ct=name;ui();
-  const delayMs=atServerMs-serverOffset-Date.now();
-  const countSecs=Math.min(Math.max(Math.ceil(delayMs/1000),0),5);
-  if(countSecs>0)showCountdown(countSecs,name);
-  initAudioCtx();if(audioCtx&&audioCtx.state==='suspended')audioCtx.resume().catch(()=>{});
-  try{await loadAudio(name)}catch(e){toast(''+e);return}
+
+// ensure audio context + source wired up
+function ensureAudio(){initAudioCtx();if(audioCtx&&audioCtx.state==='suspended')audioCtx.resume().catch(()=>{})}
+
+// ── Core: play track from server start_ts ──
+async function onPlay(track,startTs){
+  ct=track;playing=false;ui();ensureAudio();
+  try{await loadAudio(track)}catch(e){toast(''+e);return}
   connectAudio();
-  const remaining=atServerMs-serverOffset-Date.now();
-  if(remaining>50)await new Promise(r=>setTimeout(r,remaining));
-  if(cdTimer){clearTimeout(cdTimer);$('#cd').classList.remove('on');$('#cdf').classList.remove('on')}
-  audio.currentTime=0;
-  try{await audio.play();playing=true;ui()}catch(e){toast('tap screen first')}
+  // calculate where we should be
+  const elapsed=(Date.now()+serverOffset)-startTs;
+  audio.currentTime=Math.max(0,elapsed/1000);
+  try{await audio.play();playing=true;ui()}catch(e){toast('tap to play')}
 }
-async function joinPlay(name,elapsedMs){
-  playing=false;ct=name;ui();
-  try{await loadAudio(name)}catch(e){toast(''+e);return}
-  initAudioCtx();if(audioCtx.state==='suspended')await audioCtx.resume().catch(()=>{});connectAudio();
+
+// ── Pause at position ──
+function onPause(posMs){
+  audio.pause();
+  if(posMs!=null)audio.currentTime=posMs/1000;
+  playing=false;ui();
+  bass*=.3;mid*=.3;high*=.3;energy*=.3;kick=0;
+}
+
+// ── Seek (from DJ dragging seek bar) ──
+function onRemoteSeek(posMs){
+  audio.currentTime=posMs/1000;
+}
+
+// ── Sync response: server tells us where we should be ──
+function onSync(d){
+  if(d.track!==ct)return;
+  if(d.paused){audio.pause();audio.currentTime=d.pos_ms/1000;playing=false;ui();toast('synced');return}
+  const targetMs=d.pos_ms+(Date.now()+serverOffset-d.server_ts);
+  audio.currentTime=Math.max(0,targetMs/1000);
+  if(!playing){try{audio.play();playing=true;ui()}catch(e){}}
+  toast('synced');
+}
+
+// ── Late joiner: already playing ──
+async function joinPlay(track,elapsedMs){
+  ct=track;playing=false;ui();ensureAudio();
+  try{await loadAudio(track)}catch(e){toast(''+e);return}
+  connectAudio();
   audio.currentTime=elapsedMs/1000;
-  try{await audio.play();playing=true;ui();toast('synced in')}catch(e){toast('tap screen first')}
+  try{await audio.play();playing=true;ui();toast('synced in')}catch(e){toast('tap to play')}
 }
-function stopAll(){audio.pause();audio.currentTime=0;playing=false;ui();updateSeek();bass=mid=high=energy=kick=0}
-function autoAdvance(){if(!isHost||!tracks.length)return;let i=tracks.indexOf(ct);if(i<0)i=0;else i=(i+1)%tracks.length;ct=tracks[i];ui();ws.send(JSON.stringify({type:'play',track:ct}))}
+
+// ── Late joiner: paused ──
+async function joinPaused(track,posMs){
+  ct=track;ui();ensureAudio();
+  try{await loadAudio(track)}catch(e){toast(''+e);return}
+  connectAudio();audio.currentTime=posMs/1000;playing=false;ui();
+}
+
+function stopAll(){audio.pause();audio.currentTime=0;playing=false;ct=null;ui();updateSeek();bass=mid=high=energy=kick=0}
+
+function autoAdvance(){if(!isHost||!tracks.length)return;let i=tracks.indexOf(ct);if(i<0)i=0;else i=(i+1)%tracks.length;ct=tracks[i];ui();ws.send(JSON.stringify({type:'play',track:ct,pos_ms:0}))}
 
 let lastCoverTrack=null;
 function loadCover(name){
@@ -756,7 +769,7 @@ function renderPeers(){
   $('#pc').textContent=peers.length;
   const ml=$('#ml');ml.innerHTML='';
   // Claim DJ button if you're not DJ
-  if(!isHost&&myId){const btn=document.createElement('div');btn.className='member';btn.style.cursor='pointer';btn.innerHTML='<span class="av">🎧</span><span class="mn dj">claim dj</span>';btn.onclick=()=>{vib(12);ws.send(JSON.stringify({type:'claim_dj'}))};ml.appendChild(btn)}
+  if(!isHost&&myId){const btn=document.createElement('div');btn.className='member';btn.style.cursor='pointer';btn.innerHTML='<span class="av">🎧</span><span class="mn dj">claim dj</span>';btn.onclick=()=>{vib(12);if(needsPin){const pin=prompt('dj pin:');if(!pin)return;djPin=pin;localStorage.setItem('rv_pin',pin);ws.send(JSON.stringify({type:'claim_dj',pin}))}else{ws.send(JSON.stringify({type:'claim_dj'}))}};ml.appendChild(btn)}
   const sorted=[...peers].sort((a,b)=>b.is_host-a.is_host);
   sorted.forEach(p=>{const el=document.createElement('div');el.className='member';
     const canKick=isHost&&p.id!==myId;
@@ -789,48 +802,8 @@ async function loadQ(){
 function doSync(){if(!ws||ws.readyState!==1)return;ws.send(JSON.stringify({type:'ping',ts:Date.now()}))}
 function onPong(d){const now=Date.now(),rtt=now-d.client_ts,off=d.server_ts+rtt/2-now;syncSamples.push(off);if(syncSamples.length>8)syncSamples.shift();const s=[...syncSamples].sort((a,b)=>a-b);serverOffset=s[Math.floor(s.length/2)];lastRtt=rtt;jitterSamples.push(rtt);if(jitterSamples.length>10)jitterSamples.shift();if(jitterSamples.length>=2){const avg=jitterSamples.reduce((a,b)=>a+b)/jitterSamples.length;jitter=Math.sqrt(jitterSamples.reduce((s,v)=>s+(v-avg)**2,0)/jitterSamples.length)}}
 
-// Host sends position every 2s so followers can correct drift
-let syncPosInterval;
-function startSyncPos(){if(syncPosInterval)clearInterval(syncPosInterval);syncPosInterval=setInterval(()=>{if(isHost&&playing&&ws&&ws.readyState===1){ws.send(JSON.stringify({type:'sync_pos',pos_ms:Math.round(audio.currentTime*1000)}))}},2000)}
-// Follower receives position correction — 3-tier: nudge / seek / hard reset
-let rateResetTimer=null;
-function onSyncPos(d){
-  if(isHost||!playing||!audio.src)return;
-  if(d.track!==ct)return;
-  // use half the *minimum* RTT for tighter estimate
-  const minRtt=lastRtt||50;
-  const hostPos=d.pos_ms+minRtt/2;
-  const myPos=audio.currentTime*1000;
-  const drift=hostPos-myPos;
-  lastDrift=drift;
-  const ad=Math.abs(drift);
-  if(ad<30)return; // <30ms — good enough, do nothing
-  if(ad>500){
-    // way off — hard seek
-    audio.currentTime=hostPos/1000;
-    audio.playbackRate=1;
-    lastDrift=0;
-  }else if(ad>80){
-    // moderate drift — soft seek (set currentTime)
-    audio.currentTime=hostPos/1000;
-    audio.playbackRate=1;
-    lastDrift=0;
-  }else{
-    // small drift (30-80ms) — nudge playbackRate to catch up/slow down
-    audio.playbackRate=drift>0?1.02:0.98;
-    if(rateResetTimer)clearTimeout(rateResetTimer);
-    rateResetTimer=setTimeout(()=>{audio.playbackRate=1;rateResetTimer=null},1500);
-  }
-}
-// Manual sync — follower asks server to get host's position immediately
-function manualSync(){
-  if(!playing||!ct)return;
-  if(isHost){toast('you are dj');return}
-  // recalibrate clock + request immediate pos from host
-  for(let i=0;i<5;i++)setTimeout(doSync,i*50);
-  if(ws&&ws.readyState===1)ws.send(JSON.stringify({type:'request_sync'}));
-  toast('syncing...');
-}
+// No automatic sync correction — sync is manual via the sync button.
+// Server is the clock. Clients calculate position from start_ts + serverOffset.
 
 // ── Smart send button: mic when empty, send when has text ──
 const sendBtn=$('#send'),urlIn=$('#url');
@@ -887,19 +860,21 @@ $('#surl').onclick=()=>{navigator.clipboard.writeText(pageUrl).then(()=>{$('#sur
 let si;
 function connect(){
   const p=location.protocol==='https:'?'wss:':'ws:';ws=new WebSocket(p+'//'+location.host+'/ws');
-  ws.onopen=()=>{$('#xsync').textContent='ok';doSync();if(si)clearInterval(si);si=setInterval(doSync,3000);startSyncPos();loadQ();sendIdentity()};
+  ws.onopen=()=>{$('#xsync').textContent='ok';doSync();if(si)clearInterval(si);si=setInterval(doSync,3000);loadQ();sendIdentity()};
   ws.onmessage=e=>{
     const d=JSON.parse(e.data);
     switch(d.type){
-      case'hello':myId=d.id;isHost=d.is_host;peers=d.peers;renderPeers();if(d.now_playing)joinPlay(d.now_playing.track,d.now_playing.elapsed_ms);break;
+      case'hello':myId=d.id;isHost=d.is_host;needsPin=!!d.needs_pin;peers=d.peers;renderPeers();if(d.now_playing)joinPlay(d.now_playing.track,d.now_playing.elapsed_ms);else if(d.paused)joinPaused(d.paused.track,d.paused.pos_ms);if(!isHost&&djPin&&needsPin)ws.send(JSON.stringify({type:'claim_dj',pin:djPin}));break;
+      case'pin_fail':toast('wrong pin');djPin='';localStorage.removeItem('rv_pin');break;
       case'pong':onPong(d);break;
       case'peers':peers=d.peers;renderPeers();break;
-      case'play':playAt(d.track,d.at);break;
+      case'play':onPlay(d.track,d.start_ts);break;
+      case'pause':onPause(d.pos_ms);break;
+      case'seek':onRemoteSeek(d.pos_ms);break;
+      case'sync':onSync(d);break;
       case'stop':stopAll();break;
-      case'sync_pos':onSyncPos(d);break;
       case'you_are_host':isHost=true;toast('you are dj');renderPeers();break;
       case'kicked':ws.close();toast('kicked by dj');break;
-      case'send_pos':if(isHost&&playing)ws.send(JSON.stringify({type:'sync_pos',pos_ms:Math.round(audio.currentTime*1000)}));break;
       case'tracks_changed':loadQ();break;
       case'grab_status':{const st=$('#us'),btn=$('#send');if(d.status==='done'){st.textContent=d.name||'done';st.className='us ok';btn.disabled=false;$('#url').value='';loadQ();setTimeout(()=>{st.textContent=''},4000)}else if(d.status.startsWith('error')){st.textContent=d.status;st.className='us';btn.disabled=false}else{st.textContent=d.status;st.className='us on'}break}
     }
@@ -909,10 +884,10 @@ function connect(){
 }
 loadQ();
 
-$('#pb').onclick=()=>{vib(12);initAudioCtx();if(audioCtx&&audioCtx.state==='suspended')audioCtx.resume();if(playing){ws.send(JSON.stringify({type:'stop'}))}else{if(!ct){toast('select a track');return}ws.send(JSON.stringify({type:'play',track:ct}))}};
-$('#pv').onclick=()=>{vib(6);if(!tracks.length)return;let i=tracks.indexOf(ct);if(audio.currentTime>3){audio.currentTime=0;return}i=(i-1+tracks.length)%tracks.length;ct=tracks[i];ui();ws.send(JSON.stringify({type:'play',track:ct}))};
-$('#sk').onclick=()=>{vib(6);if(!tracks.length)return;let i=tracks.indexOf(ct);i=(i+1)%tracks.length;ct=tracks[i];ui();ws.send(JSON.stringify({type:'play',track:ct}))};
-$('#sync-btn').onclick=()=>{vib(8);manualSync()};
+$('#pb').onclick=()=>{vib(12);ensureAudio();if(playing){ws.send(JSON.stringify({type:'pause',pos_ms:Math.round(audio.currentTime*1000)}))}else{if(!ct){toast('select a track');return}ws.send(JSON.stringify({type:'play',track:ct,pos_ms:Math.round((audio.currentTime||0)*1000)}))}};
+$('#pv').onclick=()=>{vib(6);if(!tracks.length)return;let i=tracks.indexOf(ct);if(audio.currentTime>3){audio.currentTime=0;return}i=(i-1+tracks.length)%tracks.length;ct=tracks[i];ui();ws.send(JSON.stringify({type:'play',track:ct,pos_ms:0}))};
+$('#sk').onclick=()=>{vib(6);if(!tracks.length)return;let i=tracks.indexOf(ct);i=(i+1)%tracks.length;ct=tracks[i];ui();ws.send(JSON.stringify({type:'play',track:ct,pos_ms:0}))};
+$('#sync-btn').onclick=()=>{vib(8);if(ws&&ws.readyState===1)ws.send(JSON.stringify({type:'sync'}));};
 
 // ── wavy seek bar ──
 function fmt(s){s=Math.floor(s);const m=Math.floor(s/60);return m+':'+(s%60<10?'0':'')+s%60}
@@ -1011,7 +986,11 @@ function seekTo(e){
   drawSeek();
 }
 $('#seek').addEventListener('pointerdown',e=>{seeking=true;seekTo(e);
-  const move=ev=>seekTo(ev);const up=()=>{seeking=false;document.removeEventListener('pointermove',move);document.removeEventListener('pointerup',up)};
+  const move=ev=>seekTo(ev);
+  const up=()=>{seeking=false;document.removeEventListener('pointermove',move);document.removeEventListener('pointerup',up);
+    // broadcast seek to other clients
+    if(isHost&&ws&&ws.readyState===1){const dur=audio.duration&&isFinite(audio.duration)?audio.duration:0;if(dur)ws.send(JSON.stringify({type:'seek',pos_ms:Math.round(audio.currentTime*1000)}))}
+  };
   document.addEventListener('pointermove',move);document.addEventListener('pointerup',up)
 });
 
